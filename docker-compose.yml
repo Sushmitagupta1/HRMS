@@ -1,0 +1,18 @@
+services:
+  openwa:
+    image: rmyndharis/openwa:latest
+    container_name: openwa-salary-bot
+    restart: unless-stopped
+    ports:
+      - "2785:2785"
+      - "2886:2886"
+    volumes:
+      - openwa_data:/app/data
+      - ./salary_slips:/app/salary_slips:ro
+    environment:
+      - NODE_ENV=production
+      - API_KEY=${OPENWA_API_KEY:-change-me}
+      - DB_TYPE=sqlite
+
+volumes:
+  openwa_data:

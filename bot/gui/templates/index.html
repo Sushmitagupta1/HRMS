@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HRMS Salary Slip Bot</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<header>
+  <h1>&#9881; HRMS <span>Salary Bot</span></h1>
+  <div class="status-badge">
+    <span class="status-dot" id="statusDot"></span>
+    <span id="statusText">Disconnected</span>
+  </div>
+</header>
+
+<main>
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="card">
+      <h2>OpenWA Config</h2>
+      <div class="form-group">
+        <label>Base URL</label>
+        <input id="baseUrl" placeholder="http://localhost:2785/api">
+      </div>
+      <div class="form-group">
+        <label>API Key</label>
+        <input id="apiKey" type="password" placeholder="sk-...">
+      </div>
+      <div class="form-group">
+        <label>Session ID</label>
+        <input id="sessionId" placeholder="sess_...">
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Country Code</label>
+          <input id="countryCode" placeholder="91">
+        </div>
+        <div class="form-group">
+          <label>Max Retries</label>
+          <input id="maxRetries" placeholder="3">
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Data Sources</h2>
+      <div class="form-group">
+        <label>Excel File</label>
+        <input id="excelPath" placeholder="employees.xlsx">
+      </div>
+      <div class="form-group">
+        <label>Salary Slips Directory</label>
+        <input id="slipsDir" placeholder="salary_slips">
+      </div>
+      <div class="form-group">
+        <label>Delay Between Messages (s)</label>
+        <input id="sendDelay" placeholder="5">
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Month</label>
+          <input id="month" placeholder="March" value="March">
+        </div>
+        <div class="form-group">
+          <label>Year</label>
+          <input id="year" placeholder="2026" value="2026">
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Delivery Channel</h2>
+      <div class="form-row" style="gap:12px;">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+          <input type="radio" name="channel" value="whatsapp" checked onchange="onChannelChange()"> WhatsApp
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+          <input type="radio" name="channel" value="email" onchange="onChannelChange()"> Email
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+          <input type="radio" name="channel" value="both" onchange="onChannelChange()"> Both
+        </label>
+      </div>
+    </div>
+
+    <div class="card" id="smtpCard" style="display:none;">
+      <h2>SMTP Config</h2>
+      <div class="form-row">
+        <div class="form-group">
+          <label>SMTP Host</label>
+          <input id="smtpHost" placeholder="smtp.gmail.com">
+        </div>
+        <div class="form-group">
+          <label>SMTP Port</label>
+          <input id="smtpPort" placeholder="587">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>SMTP User</label>
+          <input id="smtpUser" placeholder="user@gmail.com">
+        </div>
+        <div class="form-group">
+          <label>SMTP Pass</label>
+          <input id="smtpPass" type="password" placeholder="App password">
+        </div>
+      </div>
+      <div class="form-group">
+        <label>From Email</label>
+        <input id="smtpFrom" placeholder="HR <hr@company.com>">
+      </div>
+    </div>
+
+    <div class="card">
+      <button class="btn btn-primary" onclick="loadData()" id="loadBtn">Load Data</button>
+      <div class="btn-group">
+        <button class="btn btn-secondary" onclick="saveConfig()">Save Config</button>
+        <button class="btn btn-success" onclick="startSend()" id="sendBtn" disabled>Send All</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Content -->
+  <div class="content">
+
+    <!-- Toolbar -->
+    <div class="card" style="padding:0;">
+      <div class="toolbar">
+        <div class="toolbar-info">
+          <span>Employees: <strong id="empCount">0</strong></span>
+          <span>Matched PDFs: <strong id="matchCount">0</strong></span>
+          <span>Missing PDFs: <strong id="missingCount">0</strong></span>
+        </div>
+        <div class="toolbar-info" style="gap:16px;">
+          <span>Sent: <strong id="sentCount" style="color:var(--green)">0</strong></span>
+          <span>Failed: <strong id="failedCount" style="color:var(--red)">0</strong></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="card" style="flex:1; display:flex; flex-direction:column; min-height:0; padding:0;">
+      <div class="tab-bar" style="padding:0 20px;">
+        <button class="tab-btn active" onclick="switchTab('preview')" id="tabPreviewBtn">Preview</button>
+        <button class="tab-btn" onclick="switchTab('logs')" id="tabLogsBtn">Logs</button>
+      </div>
+
+      <!-- Preview Tab -->
+      <div class="tab-content active" id="tabPreview">
+        <div class="table-container" id="tableContainer">
+          <div class="empty-state">
+            <div class="icon">&#128196;</div>
+            <p>Load your employee data to see preview</p>
+            <p style="font-size:12px;">Configure paths above and click "Load Data"</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Logs Tab -->
+      <div class="tab-content" id="tabLogs" style="padding:12px 20px;">
+        <div class="log-console" id="logConsole">
+          <div class="log-line log-info">Waiting for data load...</div>
+        </div>
+        <div class="progress-bar" id="progressBar">
+          <div class="progress-bar-fill" id="progressFill"></div>
+        </div>
+        <div id="summaryArea"></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+const STATE = { employees: [], matched: 0 };
+
+// Tab switching
+function switchTab(name) {
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab' + name.charAt(0).toUpperCase() + name.slice(1)).classList.add('active');
+  document.getElementById('tab' + name.charAt(0).toUpperCase() + name.slice(1) + 'Btn').classList.add('active');
+  if (name === 'logs') { scrollLog(); }
+}
+
+// Load config from server
+async function loadConfig() {
+  try {
+    const r = await fetch('/api/config');
+    const cfg = await r.json();
+    document.getElementById('baseUrl').value = cfg.OPENWA_BASE_URL || '';
+    document.getElementById('apiKey').value = cfg.OPENWA_API_KEY || '';
+    document.getElementById('sessionId').value = cfg.OPENWA_SESSION_ID || '';
+    document.getElementById('countryCode').value = cfg.COUNTRY_CODE || '91';
+    document.getElementById('excelPath').value = cfg.EXCEL_PATH || '';
+    document.getElementById('slipsDir').value = cfg.SALARY_SLIPS_DIR || '';
+    document.getElementById('sendDelay').value = cfg.DELAY_BETWEEN_MESSAGES_SECONDS || '5';
+    document.getElementById('maxRetries').value = cfg.MAX_RETRIES || '3';
+    document.getElementById('smtpHost').value = cfg.SMTP_HOST || '';
+    document.getElementById('smtpPort').value = cfg.SMTP_PORT || '587';
+    document.getElementById('smtpUser').value = cfg.SMTP_USER || '';
+    document.getElementById('smtpPass').value = cfg.SMTP_PASS || '';
+    document.getElementById('smtpFrom').value = cfg.SMTP_FROM || '';
+    if (cfg.CHANNEL) {
+      const r = document.querySelector(`input[name="channel"][value="${cfg.CHANNEL}"]`);
+      if (r) r.checked = true;
+    }
+    onChannelChange();
+  } catch(e) {
+    console.error('Failed to load config', e);
+  }
+}
+
+// Save config to server
+async function saveConfig() {
+  const cfg = {
+    OPENWA_BASE_URL: document.getElementById('baseUrl').value,
+    OPENWA_API_KEY: document.getElementById('apiKey').value,
+    OPENWA_SESSION_ID: document.getElementById('sessionId').value,
+    COUNTRY_CODE: document.getElementById('countryCode').value,
+    EXCEL_PATH: document.getElementById('excelPath').value,
+    SALARY_SLIPS_DIR: document.getElementById('slipsDir').value,
+    DELAY_BETWEEN_MESSAGES_SECONDS: document.getElementById('sendDelay').value,
+    MAX_RETRIES: document.getElementById('maxRetries').value,
+    SMTP_HOST: document.getElementById('smtpHost').value,
+    SMTP_PORT: document.getElementById('smtpPort').value,
+    SMTP_USER: document.getElementById('smtpUser').value,
+    SMTP_PASS: document.getElementById('smtpPass').value,
+    SMTP_FROM: document.getElementById('smtpFrom').value,
+    CHANNEL: document.querySelector('input[name="channel"]:checked')?.value || 'whatsapp',
+  };
+  try {
+    await fetch('/api/config', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(cfg) });
+    addLogLine('Config saved', 'log-ok');
+  } catch(e) {
+    addLogLine('Failed to save config', 'log-fail');
+  }
+}
+
+// Load data preview
+async function loadData() {
+  const loadBtn = document.getElementById('loadBtn');
+  loadBtn.disabled = true;
+  loadBtn.textContent = 'Loading...';
+
+  const excelPath = document.getElementById('excelPath').value;
+  const slipsDir = document.getElementById('slipsDir').value;
+
+  try {
+    const r = await fetch('/api/load', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ excel_path: excelPath, slips_dir: slipsDir })
+    });
+    const data = await r.json();
+
+    if (data.error) {
+      addLogLine('Error: ' + data.error, 'log-fail');
+      alert('Error: ' + data.error);
+      loadBtn.disabled = false;
+      loadBtn.textContent = 'Load Data';
+      return;
+    }
+
+    STATE.employees = data.employees;
+    STATE.matched = data.matched;
+    STATE.missing = data.missing_employees || [];
+
+    document.getElementById('empCount').textContent = data.total_employees;
+    document.getElementById('matchCount').textContent = data.matched;
+    document.getElementById('missingCount').textContent = data.missing_employees ? data.missing_employees.length : 0;
+    document.getElementById('sentCount').textContent = '0';
+    document.getElementById('failedCount').textContent = '0';
+
+    renderTable(data.employees);
+    document.getElementById('sendBtn').disabled = (data.matched === 0);
+    addLogLine(`Loaded ${data.total_employees} employees, ${data.matched} matched to PDFs`, 'log-ok');
+    if (data.missing_employees && data.missing_employees.length > 0) {
+      addLogLine(`${data.missing_employees.length} employees missing PDFs`, 'log-warn');
+    }
+
+  } catch(e) {
+    addLogLine('Failed to load data: ' + e.message, 'log-fail');
+    alert('Failed to load data: ' + e.message);
+  }
+
+  loadBtn.disabled = false;
+  loadBtn.textContent = 'Load Data';
+}
+
+// Render employee table
+function renderTable(employees) {
+  const container = document.getElementById('tableContainer');
+  if (!employees || employees.length === 0) {
+    container.innerHTML = '<div class="empty-state"><div class="icon">&#128465;</div><p>No employees found</p></div>';
+    return;
+  }
+
+  let html = '<table><thead><tr>';
+  html += '<th>Emp ID</th><th>Name</th><th>Mobile</th><th>Email</th><th>Department</th><th>PDF Status</th>';
+  html += '</tr></thead><tbody>';
+
+  for (const emp of employees) {
+    let statusHtml;
+    if (emp.has_pdf && emp.mobile) {
+      statusHtml = '<span class="tag tag-green">Ready</span>';
+    } else if (emp.has_pdf && !emp.mobile) {
+      statusHtml = '<span class="tag tag-yellow">No Phone</span>';
+    } else if (!emp.has_pdf && emp.mobile) {
+      statusHtml = '<span class="tag tag-yellow">No PDF</span>';
+    } else {
+      statusHtml = '<span class="tag tag-red">Missing Data</span>';
+    }
+
+    html += `<tr>
+      <td><strong>${emp.emp_id}</strong></td>
+      <td>${emp.name}</td>
+      <td>${emp.mobile || '<span style="color:var(--red)">—</span>'}</td>
+      <td>${emp.email || '<span style="color:var(--yellow)">—</span>'}</td>
+      <td>${emp.department || '—'}</td>
+      <td>${statusHtml}</td>
+    </tr>`;
+  }
+
+  html += '</tbody></table>';
+  container.innerHTML = html;
+}
+
+// Start sending
+async function startSend() {
+  const sendBtn = document.getElementById('sendBtn');
+  if (sendBtn.disabled) return;
+
+  sendBtn.disabled = true;
+  sendBtn.textContent = 'Sending...';
+
+  switchTab('logs');
+  document.getElementById('progressFill').style.width = '0%';
+  document.getElementById('summaryArea').innerHTML = '';
+
+  try {
+    await fetch('/api/send', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        month: document.getElementById('month').value,
+        year: document.getElementById('year').value,
+        channel: document.querySelector('input[name="channel"]:checked')?.value || 'whatsapp',
+        smtp_host: document.getElementById('smtpHost').value,
+        smtp_port: document.getElementById('smtpPort').value,
+        smtp_user: document.getElementById('smtpUser').value,
+        smtp_pass: document.getElementById('smtpPass').value,
+        smtp_from: document.getElementById('smtpFrom').value,
+      })
+    });
+    pollStatus();
+  } catch(e) {
+    addLogLine('Failed to start: ' + e.message, 'log-fail');
+    sendBtn.disabled = false;
+    sendBtn.textContent = 'Send All';
+  }
+}
+
+// Poll send status
+let pollTimer = null;
+
+function pollStatus() {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(async () => {
+    try {
+      const r = await fetch('/api/status');
+      const st = await r.json();
+
+      // Update logs
+      const console = document.getElementById('logConsole');
+      console.innerHTML = st.logs.map(l => {
+        let cls = 'log-line';
+        if (l.includes('OK') || l.includes('complete')) cls += ' log-ok';
+        else if (l.includes('FAIL') || l.includes('ERROR')) cls += ' log-fail';
+        else if (l.includes('WARN') || l.includes('SKIP')) cls += ' log-warn';
+        else cls += ' log-info';
+        return `<div class="${cls}">${escapeHtml(l)}</div>`;
+      }).join('');
+      scrollLog();
+
+      // Update progress
+      const p = st.progress;
+      document.getElementById('sentCount').textContent = p.sent;
+      document.getElementById('failedCount').textContent = p.failed;
+      if (p.total > 0) {
+        const pct = Math.round(((p.sent + p.failed + p.skipped) / p.total) * 100);
+        document.getElementById('progressFill').style.width = pct + '%';
+      }
+
+      // Update status dot
+      const dot = document.getElementById('statusDot');
+      const statusText = document.getElementById('statusText');
+      if (st.running) {
+        dot.className = 'status-dot';
+        dot.style.background = 'var(--yellow)';
+        statusText.textContent = 'Sending...';
+      } else if (st.connected) {
+        dot.className = 'status-dot connected';
+        statusText.textContent = 'Connected';
+      } else {
+        dot.className = 'status-dot';
+        statusText.textContent = 'Disconnected';
+      }
+
+      // Show summary when done
+      if (!st.running && st.summary) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+        document.getElementById('sendBtn').disabled = false;
+        document.getElementById('sendBtn').textContent = 'Send All';
+
+        const s = st.summary;
+        document.getElementById('summaryArea').innerHTML = `
+          <div class="summary-grid">
+            <div class="summary-item"><div class="number" style="color:var(--green)">${s.sent}</div><div class="label">Sent</div></div>
+            <div class="summary-item"><div class="number" style="color:var(--red)">${s.failed}</div><div class="label">Failed</div></div>
+            <div class="summary-item"><div class="number" style="color:var(--yellow)">${s.skipped}</div><div class="label">Skipped</div></div>
+            <div class="summary-item"><div class="number" style="color:var(--accent)">${s.total}</div><div class="label">Total</div></div>
+          </div>`;
+      }
+    } catch(e) {
+      console.error('Poll error', e);
+    }
+  }, 1000);
+}
+
+// Helpers
+function addLogLine(msg, cls = 'log-info') {
+  const console = document.getElementById('logConsole');
+  const ts = new Date().toLocaleTimeString();
+  console.innerHTML += `<div class="log-line ${cls}">[${ts}] ${escapeHtml(msg)}</div>`;
+  scrollLog();
+}
+
+function scrollLog() {
+  const console = document.getElementById('logConsole');
+  console.scrollTop = console.scrollHeight;
+}
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+// Channel radio toggle
+function onChannelChange() {
+  const ch = document.querySelector('input[name="channel"]:checked')?.value;
+  document.getElementById('smtpCard').style.display = (ch === 'email' || ch === 'both') ? '' : 'none';
+}
+
+// Init
+loadConfig();
+checkConnection();
+setInterval(checkConnection, 15000);
+
+async function checkConnection() {
+  try {
+    const r = await fetch('/api/status');
+    const st = await r.json();
+    const dot = document.getElementById('statusDot');
+    const txt = document.getElementById('statusText');
+    if (st.connected) {
+      dot.className = 'status-dot connected';
+      txt.textContent = 'Connected';
+    } else {
+      dot.className = 'status-dot';
+      txt.textContent = 'Disconnected';
+    }
+  } catch(e) {
+    // ignore
+  }
+}
+</script>
+</body>
+</html>
