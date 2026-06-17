@@ -5,6 +5,7 @@ import time
 from io import StringIO
 from pathlib import Path
 
+import requests
 from flask import Flask, jsonify, render_template, request
 
 from bot.config import Config
@@ -35,7 +36,7 @@ def add_log(message: str):
 
 def send_worker(cfg: Config, month: str = "", year: str = "", channel: str = "whatsapp",
                smtp_host: str = "", smtp_port: int = 587, smtp_user: str = "",
-               smtp_pass: str = "", smtp_from: str = ""):
+               smtp_pass: str = "", smtp_from: str = "", employee_ids: list = None):
     send_state["running"] = True
     send_state["logs"] = []
     send_state["summary"] = None
@@ -60,6 +61,10 @@ def send_worker(cfg: Config, month: str = "", year: str = "", channel: str = "wh
         emp_ids = {e.emp_id for e in employees}
         matched, unmatch, missing = matcher.match_slips_to_employees(emp_ids)
         add_log(f"Matched {len(matched)} employees to PDFs")
+
+        if employee_ids:
+            matched = [(eid, slip) for eid, slip in matched if eid in employee_ids]
+            add_log(f"Filtered to {len(matched)} selected employees")
 
         if not matched:
             add_log("ERROR: No matches found")
@@ -259,7 +264,6 @@ def load_data():
                 "name": emp.name,
                 "mobile": emp.mobile,
                 "email": emp.email,
-                "department": emp.department,
                 "has_pdf": emp.emp_id in slip_map,
                 "pdf_name": slip_map.get(emp.emp_id, ""),
             })
@@ -290,11 +294,12 @@ def start_send():
     smtp_user = data.get("smtp_user", "")
     smtp_pass = data.get("smtp_pass", "")
     smtp_from = data.get("smtp_from", "")
+    employee_ids = data.get("employee_ids", None)
 
     cfg = Config()
     thread = threading.Thread(
         target=send_worker,
-        args=(cfg, month, year, channel, smtp_host, smtp_port, smtp_user, smtp_pass, smtp_from),
+        args=(cfg, month, year, channel, smtp_host, smtp_port, smtp_user, smtp_pass, smtp_from, employee_ids),
         daemon=True,
     )
     thread.start()
@@ -313,6 +318,57 @@ def get_status():
         "summary": send_state["summary"],
         "connected": connected,
     })
+
+
+@app.route("/api/session/info")
+def session_info():
+    cfg = Config()
+    headers = {"X-API-Key": cfg.OPENWA_API_KEY}
+    try:
+        resp = requests.get(
+            f"{cfg.OPENWA_BASE_URL}/sessions/{cfg.OPENWA_SESSION_ID}",
+            headers=headers, timeout=5,
+        )
+        return jsonify(resp.json())
+    except Exception as e:
+        return jsonify({"status": "error", "error": str(e)}), 500
+
+
+@app.route("/api/session/qr", methods=["POST"])
+def session_qr():
+    cfg = Config()
+    headers = {"X-API-Key": cfg.OPENWA_API_KEY}
+
+    try:
+        requests.post(
+            f"{cfg.OPENWA_BASE_URL}/sessions/{cfg.OPENWA_SESSION_ID}/start",
+            headers=headers, timeout=10,
+        )
+
+        for _ in range(30):
+            time.sleep(2)
+            resp = requests.get(
+                f"{cfg.OPENWA_BASE_URL}/sessions/{cfg.OPENWA_SESSION_ID}",
+                headers=headers, timeout=5,
+            )
+            data = resp.json()
+            status = data.get("status")
+
+            if status == "ready":
+                return jsonify({"status": "ready", "phone": data.get("phone")})
+
+            if status in ("qr_ready", "initializing", "authenticating"):
+                qr_resp = requests.get(
+                    f"{cfg.OPENWA_BASE_URL}/sessions/{cfg.OPENWA_SESSION_ID}/qr",
+                    headers=headers, timeout=10,
+                )
+                if qr_resp.status_code == 200:
+                    return jsonify({"status": "qr", "qr": qr_resp.json()})
+
+        return jsonify({"status": "timeout"}), 408
+
+    except Exception as e:
+        return jsonify({"status": "error", "error": str(e)}), 500
 
 
 def run_gui(host="127.0.0.1", port=5050, debug=False):

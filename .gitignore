@@ -5,3 +5,11 @@ __pycache__/
 *.xlsx
 salary_slips/
 reports/
+flask.err
+flask.log
+openwa-server/node_modules/
+openwa-server/dist/
+openwa-server/data/.api-key
+openwa-server/data/.env.generated
+openwa-server/data/*.sqlite
+openwa-server/data/sessions/

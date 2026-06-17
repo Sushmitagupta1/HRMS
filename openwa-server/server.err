@@ -1,0 +1,53 @@
+{"timestamp":"2026-06-16T09:50:59.433Z","level":"warn","context":"SessionService","message":"Session disconnected: LOGOUT","sessionId":"9aef67ee-a655-4058-a1bf-87dab4da559a","reason":"LOGOUT","action":"disconnected"}
+{"timestamp":"2026-06-16T09:51:00.518Z","level":"warn","context":"SessionService","message":"Session disconnected: LOGOUT","sessionId":"9aef67ee-a655-4058-a1bf-87dab4da559a","reason":"LOGOUT","action":"disconnected"}
+D:\HRMS BOT\openwa-server\node_modules\puppeteer-core\src\util\decorators.ts:61
+        throw new Error(message(this));
+              ^
+
+Error: Attempted to use detached Frame 'EC35F67094401536E9384465F417751A'.
+    at CdpFrame.<anonymous> (D:\HRMS BOT\openwa-server\node_modules\puppeteer-core\src\util\decorators.ts:61:15)
+    at CdpPage.evaluate (D:\HRMS BOT\openwa-server\node_modules\puppeteer-core\src\api\Page.ts:2362:35)
+    at Client.inject (D:\HRMS BOT\openwa-server\node_modules\whatsapp-web.js\src\Client.js:126:38)
+    at D:\HRMS BOT\openwa-server\node_modules\whatsapp-web.js\src\Client.js:503:24
+
+Node.js v24.16.0
+node:internal/modules/cjs/loader:1503
+  throw err;
+  ^
+
+Error: Cannot find module 'D:\HRMS BOT\openwa-server\dist\main'
+    at Module._resolveFilename (node:internal/modules/cjs/loader:1500:15)
+    at wrapResolveFilename (node:internal/modules/cjs/loader:1071:27)
+    at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1095:10)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1116:12)
+    at Module._load (node:internal/modules/cjs/loader:1285:25)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:255:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)
+    at node:internal/main/run_main_module:33:47 {
+  code: 'MODULE_NOT_FOUND',
+  requireStack: []
+}
+
+Node.js v24.16.0
+[31m[Nest] 3744  - [39m16/06/2026, 6:08:55 pm [31m  ERROR[39m [38;5;3m[NestApplication] [39m[31mError: listen EADDRINUSE: address already in use :::2785[39m[38;5;3m +2ms[39m
+node:net:2008
+    const ex = new UVExceptionWithHostPort(err, 'listen', address, port);
+               ^
+
+Error: listen EADDRINUSE: address already in use :::2785
+    at Server.setupListenHandle [as _listen2] (node:net:2008:16)
+    at listenInCluster (node:net:2065:12)
+    at Server.listen (node:net:2170:7)
+    at ExpressAdapter.listen (D:\HRMS BOT\openwa-server\node_modules\@nestjs\platform-express\adapters\express-adapter.js:115:32)
+    at D:\HRMS BOT\openwa-server\node_modules\@nestjs\core\nest-application.js:188:30
+    at new Promise (<anonymous>)
+    at NestApplication.listen (D:\HRMS BOT\openwa-server\node_modules\@nestjs\core\nest-application.js:178:16)
+    at async bootstrap (D:\HRMS BOT\openwa-server\src\main.ts:163:3) {
+  code: 'EADDRINUSE',
+  errno: -4091,
+  syscall: 'listen',
+  address: '::',
+  port: 2785
+}
+
+Node.js v24.16.0

@@ -10,9 +10,12 @@
 
 <header>
   <h1>&#9881; HRMS <span>Salary Bot</span></h1>
-  <div class="status-badge">
-    <span class="status-dot" id="statusDot"></span>
-    <span id="statusText">Disconnected</span>
+  <div style="display:flex;align-items:center;gap:12px;">
+    <button class="btn btn-sm" onclick="connectWhatsApp()" id="waConnectBtn">Connect WhatsApp</button>
+    <div class="status-badge">
+      <span class="status-dot" id="statusDot"></span>
+      <span id="statusText">Disconnected</span>
+    </div>
   </div>
 </header>
 
@@ -62,7 +65,7 @@
       <div class="form-row">
         <div class="form-group">
           <label>Month</label>
-          <input id="month" placeholder="March" value="March">
+          <input id="month" placeholder="e.g. March">
         </div>
         <div class="form-group">
           <label>Year</label>
@@ -173,8 +176,36 @@
   </div>
 </main>
 
+<div id="qrModal" class="modal-overlay" style="display:none;">
+  <div class="modal-box">
+    <h2>Scan QR Code with WhatsApp</h2>
+    <p>Open WhatsApp on your phone → Linked Devices → Link a Device</p>
+    <div class="qr-container" id="qrContainer">
+      <div class="qr-loading">Starting session...</div>
+    </div>
+    <div id="qrPhone" style="margin-top:8px;font-size:13px;color:var(--text-dim);"></div>
+    <button class="btn btn-secondary" onclick="closeQR()" style="margin-top:16px;">Close</button>
+  </div>
+</div>
+
+<style>
+.modal-overlay {
+  position: fixed; top:0; left:0; width:100%; height:100%;
+  background:rgba(0,0,0,0.6); display:flex; align-items:center; justify-content:center; z-index:1000;
+}
+.modal-box {
+  background:var(--bg-card); border-radius:12px; padding:32px; max-width:400px;
+  width:90%; text-align:center; border:1px solid var(--border);
+}
+.modal-box h2 { margin-bottom:8px; }
+.qr-container { margin:20px auto; width:264px; height:264px; display:flex; align-items:center; justify-content:center; }
+.qr-container img { width:264px; height:264px; border-radius:8px; }
+.qr-loading { color:var(--text-dim); font-size:14px; }
+.btn-sm { padding:6px 14px; font-size:13px; }
+</style>
+
 <script>
-const STATE = { employees: [], matched: 0 };
+const STATE = { employees: [], matched: 0, selectedEmployees: new Set() };
 
 // Tab switching
 function switchTab(name) {
@@ -275,7 +306,7 @@ async function loadData() {
     document.getElementById('failedCount').textContent = '0';
 
     renderTable(data.employees);
-    document.getElementById('sendBtn').disabled = (data.matched === 0);
+    updateSendBtn();
     addLogLine(`Loaded ${data.total_employees} employees, ${data.matched} matched to PDFs`, 'log-ok');
     if (data.missing_employees && data.missing_employees.length > 0) {
       addLogLine(`${data.missing_employees.length} employees missing PDFs`, 'log-warn');
@@ -299,8 +330,11 @@ function renderTable(employees) {
   }
 
   let html = '<table><thead><tr>';
-  html += '<th>Emp ID</th><th>Name</th><th>Mobile</th><th>Email</th><th>Department</th><th>PDF Status</th>';
+  html += '<th style="width:36px;"><input type="checkbox" id="selectAll" onchange="toggleSelectAll(this.checked)"></th>';
+  html += '<th>Emp ID</th><th>Name</th><th>Mobile</th><th>Email</th><th>PDF Status</th>';
   html += '</tr></thead><tbody>';
+
+  STATE.selectedEmployees = new Set();
 
   for (const emp of employees) {
     let statusHtml;
@@ -315,17 +349,49 @@ function renderTable(employees) {
     }
 
     html += `<tr>
+      <td><input type="checkbox" class="emp-check" value="${emp.emp_id}" onchange="onEmpCheck()"></td>
       <td><strong>${emp.emp_id}</strong></td>
       <td>${emp.name}</td>
       <td>${emp.mobile || '<span style="color:var(--red)">—</span>'}</td>
       <td>${emp.email || '<span style="color:var(--yellow)">—</span>'}</td>
-      <td>${emp.department || '—'}</td>
       <td>${statusHtml}</td>
     </tr>`;
   }
 
   html += '</tbody></table>';
   container.innerHTML = html;
+}
+
+function toggleSelectAll(checked) {
+  document.querySelectorAll('.emp-check').forEach(cb => cb.checked = checked);
+  if (checked) {
+    STATE.employees.forEach(e => STATE.selectedEmployees.add(e.emp_id));
+  } else {
+    STATE.selectedEmployees.clear();
+  }
+  updateSendBtn();
+}
+
+function onEmpCheck() {
+  STATE.selectedEmployees.clear();
+  document.querySelectorAll('.emp-check').forEach(cb => {
+    if (cb.checked) STATE.selectedEmployees.add(cb.value);
+  });
+  const allChecked = STATE.employees.length > 0 && document.querySelectorAll('.emp-check:checked').length === STATE.employees.length;
+  document.getElementById('selectAll').checked = allChecked;
+  updateSendBtn();
+}
+
+function updateSendBtn() {
+  const btn = document.getElementById('sendBtn');
+  const count = STATE.selectedEmployees.size;
+  if (count === 0) {
+    btn.textContent = 'Send All';
+    btn.disabled = STATE.matched === 0;
+  } else {
+    btn.textContent = `Send Selected (${count})`;
+    btn.disabled = false;
+  }
 }
 
 // Start sending
@@ -340,6 +406,8 @@ async function startSend() {
   document.getElementById('progressFill').style.width = '0%';
   document.getElementById('summaryArea').innerHTML = '';
 
+  const selectedIds = STATE.selectedEmployees.size > 0 ? Array.from(STATE.selectedEmployees) : null;
+
   try {
     await fetch('/api/send', {
       method: 'POST',
@@ -353,6 +421,7 @@ async function startSend() {
         smtp_user: document.getElementById('smtpUser').value,
         smtp_pass: document.getElementById('smtpPass').value,
         smtp_from: document.getElementById('smtpFrom').value,
+        employee_ids: selectedIds,
       })
     });
     pollStatus();
@@ -460,6 +529,64 @@ function onChannelChange() {
 loadConfig();
 checkConnection();
 setInterval(checkConnection, 15000);
+
+async function connectWhatsApp() {
+  const modal = document.getElementById('qrModal');
+  const container = document.getElementById('qrContainer');
+  const phoneDiv = document.getElementById('qrPhone');
+  modal.style.display = 'flex';
+  container.innerHTML = '<div class="qr-loading">Starting session...</div>';
+  phoneDiv.textContent = '';
+
+  try {
+    const r = await fetch('/api/session/qr', { method: 'POST' });
+    const data = await r.json();
+
+    if (data.status === 'ready') {
+      container.innerHTML = `<div class="qr-loading" style="color:var(--green);">Already connected (${data.phone})</div>`;
+      checkConnection();
+      return;
+    }
+
+    if (data.status === 'qr' && data.qr && data.qr.qrCode) {
+      container.innerHTML = `<img src="${data.qr.qrCode}" alt="QR Code">`;
+    } else {
+      container.innerHTML = '<div class="qr-loading" style="color:var(--red);">Failed to get QR code</div>';
+    }
+
+    pollSessionReady();
+
+  } catch(e) {
+    container.innerHTML = `<div class="qr-loading" style="color:var(--red);">Error: ${e.message}</div>`;
+  }
+}
+
+async function pollSessionReady() {
+  const phoneDiv = document.getElementById('qrPhone');
+  let attempts = 0;
+  const timer = setInterval(async () => {
+    attempts++;
+    if (attempts > 60) {
+      clearInterval(timer);
+      phoneDiv.textContent = 'Timed out. Close and try again.';
+      return;
+    }
+    try {
+      const r = await fetch('/api/session/info');
+      const data = await r.json();
+      if (data.status === 'ready') {
+        clearInterval(timer);
+        document.getElementById('qrContainer').innerHTML =
+          `<div class="qr-loading" style="color:var(--green);">Connected! (${data.phone || ''})</div>`;
+        checkConnection();
+      }
+    } catch(e) {}
+  }, 2000);
+}
+
+function closeQR() {
+  document.getElementById('qrModal').style.display = 'none';
+}
 
 async function checkConnection() {
   try {

@@ -19,9 +19,9 @@ class WhatsAppSender:
 
     def _format_chat_id(self, mobile: str) -> str:
         mobile = re.sub(r"[^\d]", "", mobile)
-        if mobile.startswith(self.country_code):
+        if len(mobile) > 10 and mobile.startswith(self.country_code):
             return f"{mobile}@c.us"
-        return f"{self.country_code}{mobile}@c.us"
+        return f"{self.country_code}{mobile.lstrip('0')}@c.us"
 
     def check_health(self) -> bool:
         try:
